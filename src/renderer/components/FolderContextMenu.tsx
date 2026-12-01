@@ -5,6 +5,7 @@ import {
   FolderPlus,
   RefreshCw,
   Square,
+  ClipboardPaste,
 } from 'lucide-react';
 import { useTranslation } from '../context/LanguageContext';
 
@@ -15,6 +16,7 @@ export interface FolderContextMenuProps {
   onUploadFiles: () => void;
   onUploadFolder: () => void;
   onCreateFolder: () => void;
+  onPaste?: () => void;
   onRefresh?: () => void;
   hasSelection?: boolean;
   onClearSelection?: () => void;
@@ -29,6 +31,7 @@ export const FolderContextMenu: React.FC<FolderContextMenuProps> = ({
   onUploadFiles,
   onUploadFolder,
   onCreateFolder,
+  onPaste,
   onRefresh,
   hasSelection = false,
   onClearSelection,
@@ -225,6 +228,27 @@ export const FolderContextMenu: React.FC<FolderContextMenuProps> = ({
             <FolderPlus className="w-4 h-4 text-amber-500 shrink-0" />
             <span className="flex-1 truncate">{t('menu.newFolder')}</span>
           </button>
+
+          {/* Paste from OS Clipboard */}
+          {onPaste && (
+            <button
+              onClick={() => {
+                if (!canUpload) return;
+                onClose();
+                onPaste();
+              }}
+              disabled={!canUpload}
+              className={`w-full flex items-center space-x-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors text-left ${
+                canUpload
+                  ? 'hover:bg-muted text-foreground cursor-pointer'
+                  : 'opacity-40 cursor-not-allowed text-muted-foreground'
+              }`}
+            >
+              <ClipboardPaste className="w-4 h-4 text-sky-500 shrink-0" />
+              <span className="flex-1 truncate">{t('menu.paste')}</span>
+              <span className="text-[10px] text-muted-foreground/70 font-mono">Ctrl+V</span>
+            </button>
+          )}
 
           {/* Divider */}
           {onRefresh && <div className="my-1 border-t border-border/60" />}

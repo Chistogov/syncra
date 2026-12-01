@@ -474,6 +474,18 @@ export const ObjectBrowser: React.FC<ObjectBrowserProps> = ({
     [profile, bucket, movingItems, onItemsMutated, onRefresh, t]
   );
 
+  const handlePasteFromClipboard = useCallback(async () => {
+    if (!canUpload || !window.electronAPI?.isElectron) return;
+    try {
+      const paths = await window.electronAPI.readClipboardFiles?.();
+      if (paths && paths.length > 0) {
+        onFilesDropped(paths);
+      }
+    } catch (err) {
+      console.error('Failed to paste files from clipboard:', err);
+    }
+  }, [canUpload, onFilesDropped]);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Layout-independent Ctrl + F to focus search
@@ -511,6 +523,20 @@ export const ObjectBrowser: React.FC<ObjectBrowserProps> = ({
         }
       }
 
+      // Clipboard Paste (Ctrl+V / Cmd+V) - supports English 'v' and Russian 'м' layouts
+      const isVKey =
+        e.code === 'KeyV' ||
+        e.key.toLowerCase() === 'v' ||
+        e.key.toLowerCase() === 'м';
+
+      if ((e.ctrlKey || e.metaKey) && isVKey) {
+        if (!isTextInputElement(e.target) && canUpload && window.electronAPI?.isElectron) {
+          e.preventDefault();
+          handlePasteFromClipboard();
+          return;
+        }
+      }
+
       if (isTextInputElement(e.target)) {
         return;
       }
@@ -541,7 +567,7 @@ export const ObjectBrowser: React.FC<ObjectBrowserProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedKeys, items, onPreview, onDeleteItems, handleCopySelected, canDeleteItems, canMutateItems]);
+  }, [selectedKeys, items, onPreview, onDeleteItems, handleCopySelected, handlePasteFromClipboard, canDeleteItems, canMutateItems]);
 
   const dragCounter = useRef(0);
 
@@ -1351,6 +1377,7 @@ export const ObjectBrowser: React.FC<ObjectBrowserProps> = ({
         onUploadFiles={onUploadFilesClick}
         onUploadFolder={onUploadFolderClick}
         onCreateFolder={onCreateFolderClick}
+        onPaste={window.electronAPI?.isElectron ? handlePasteFromClipboard : undefined}
         onRefresh={onRefresh}
         hasSelection={selectedKeys.size > 0}
         onClearSelection={() => setSelectedKeys(new Set())}

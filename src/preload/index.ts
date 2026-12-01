@@ -337,6 +337,10 @@ export const electronAPI = {
   }): Promise<{ success: boolean; count: number; error?: string }> =>
     ipcRenderer.invoke('s3:copyToClipboard', payload),
 
+  // Native OS Clipboard file reading for pasting from Explorer / Finder into Syncra (Ctrl+V)
+  readClipboardFiles: (): Promise<string[]> =>
+    ipcRenderer.invoke('s3:readClipboardFiles'),
+
   // Navigation events for mouse back/forward and hardware buttons
   navigation: {
     onNavigateBack: (callback: () => void) => {

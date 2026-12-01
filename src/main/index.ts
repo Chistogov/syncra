@@ -518,6 +518,91 @@ app.whenReady().then(() => {
     }
   );
 
+  // Native OS Clipboard Paste: Reads file/folder paths from the OS clipboard
+  async function readFilesFromOSClipboard(): Promise<string[]> {
+    const paths: string[] = [];
+
+    if (process.platform === 'win32') {
+      if (clipboard.has('CF_HDROP')) {
+        const buf = clipboard.readBuffer('CF_HDROP');
+        if (buf.length >= 20) {
+          const pFiles = buf.readUInt32LE(0);
+          const fWide = buf.readUInt32LE(16);
+          const dataBuf = buf.subarray(pFiles);
+          const rawStr = fWide ? dataBuf.toString('utf16le') : dataBuf.toString('latin1');
+          for (const entry of rawStr.split('\0')) {
+            if (!entry) break;
+            if (fs.existsSync(entry)) {
+              paths.push(entry);
+            }
+          }
+        }
+      }
+
+      // Fallback via PowerShell Get-Clipboard -Format FileDropList for Windows Explorer compatibility
+      if (paths.length === 0) {
+        try {
+          const { stdout } = await execFileAsync(
+            'powershell',
+            [
+              '-NoProfile',
+              '-NonInteractive',
+              '-Command',
+              '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $files = Get-Clipboard -Format FileDropList; if ($files) { $files | ForEach-Object { $_.FullName } }',
+            ],
+            { timeout: 4000, windowsHide: true }
+          );
+          for (const line of stdout.split(/\r?\n/)) {
+            const p = line.trim();
+            if (p && fs.existsSync(p)) {
+              paths.push(p);
+            }
+          }
+        } catch (psErr) {
+          console.warn('[Clipboard] PowerShell Get-Clipboard fallback error:', psErr);
+        }
+      }
+    } else if (process.platform === 'darwin') {
+      if (clipboard.has('public.file-url')) {
+        const rawUrl = clipboard.read('public.file-url').trim();
+        if (rawUrl.startsWith('file://')) {
+          try {
+            const filePath = decodeURIComponent(new URL(rawUrl).pathname);
+            if (fs.existsSync(filePath)) {
+              paths.push(filePath);
+            }
+          } catch (_) {}
+        }
+      }
+    } else {
+      if (clipboard.has('text/uri-list')) {
+        const uriList = clipboard.readBuffer('text/uri-list').toString('utf8');
+        for (const line of uriList.split(/\r?\n/)) {
+          const trimmed = line.trim();
+          if (trimmed.startsWith('file://')) {
+            try {
+              const filePath = decodeURIComponent(new URL(trimmed).pathname);
+              if (fs.existsSync(filePath)) {
+                paths.push(filePath);
+              }
+            } catch (_) {}
+          }
+        }
+      }
+    }
+
+    return paths;
+  }
+
+  ipcMain.handle('s3:readClipboardFiles', async () => {
+    try {
+      return await readFilesFromOSClipboard();
+    } catch (err) {
+      console.error('[Clipboard] Failed to read files from OS clipboard:', err);
+      return [];
+    }
+  });
+
   ipcMain.handle(
     's3:saveTextContent',
     async (_event, profile: S3Profile, bucket: string, key: string, content: string) => {
